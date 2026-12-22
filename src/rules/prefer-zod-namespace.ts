@@ -4,12 +4,18 @@ type ImportSpecifier = ESTree.ImportSpecifier;
 type ImportDefaultSpecifier = ESTree.ImportDefaultSpecifier;
 type ImportDeclaration = ESTree.ImportDeclaration;
 type ImportDeclarationSpecifier = ESTree.ImportDeclarationSpecifier;
+type ImportNamespaceSpecifier = ESTree.ImportNamespaceSpecifier;
 type NamespaceTarget = ImportSpecifier | ImportDefaultSpecifier;
 
-const CORE_SUBMODULE_SOURCE = 'zod/v4';
+// Entry points which re-export `zod/v4/core` as `core`.
+const CORE_PARENT_SOURCES = new Set(['zod', 'zod/mini', 'zod/v4', 'zod/v4-mini', 'zod/v4/mini']);
+// Entry points whose default import stands for the zod namespace. Other subpaths
+// (e.g. `zod/v4/locales/*`) have their own default exports.
+const DEFAULT_NAMESPACE_SOURCES = new Set([...CORE_PARENT_SOURCES, 'zod/v3']);
+const CORE_SUBMODULE_SOURCE = 'zod/v4/core';
 const CORE_SUBMODULE_NAME = 'core';
-// Default imports (any local name) are always converted; named imports only
-// need converting when they bind one of these exports.
+// Default imports from the entry points above (any local name) are converted;
+// named imports only need converting when they bind one of these exports.
 const NAMESPACE_TARGET_NAMES = new Set(['z', CORE_SUBMODULE_NAME]);
 
 const isImportSpecifier = (specifier: ImportDeclarationSpecifier): specifier is ImportSpecifier =>
@@ -19,14 +25,18 @@ const isImportDefaultSpecifier = (
   specifier: ImportDeclarationSpecifier,
 ): specifier is ImportDefaultSpecifier => specifier.type === 'ImportDefaultSpecifier';
 
+const isImportNamespaceSpecifier = (
+  specifier: ImportDeclarationSpecifier,
+): specifier is ImportNamespaceSpecifier => specifier.type === 'ImportNamespaceSpecifier';
+
 const getImportedName = (specifier: ImportSpecifier): string =>
   specifier.imported.type === 'Identifier' ? specifier.imported.name : '';
 
-// `core` imported from `zod/v4` has its own namespace entry point at
-// `zod/v4/core`; every other import keeps its original source.
+// `core` has its own namespace entry point at `zod/v4/core`; every other import
+// keeps its original source.
 const resolveNamespaceSource = (importedName: string, originalSource: string): string =>
-  importedName === CORE_SUBMODULE_NAME && originalSource === CORE_SUBMODULE_SOURCE
-    ? `${originalSource}/${importedName}`
+  importedName === CORE_SUBMODULE_NAME && CORE_PARENT_SOURCES.has(originalSource)
+    ? CORE_SUBMODULE_SOURCE
     : originalSource;
 
 // Renders a single specifier back to source text, preserving aliasing and
@@ -45,8 +55,8 @@ const printSpecifier = (specifier: NamespaceTarget, isTypeOnlyImport: boolean): 
     : `${typeModifier}${importedName} as ${localName}`;
 };
 
-// Renders `import [type] Default, { named, ... } from '<source>';` for
-// whatever mix of default/named specifiers remains after extracting a target.
+// Renders `import [type] Default, { named, ... } from '<source>';` (or with
+// `* as name`) for whatever specifiers remain after extracting a target.
 const printImportStatement = (
   specifiers: ImportDeclarationSpecifier[],
   source: string,
@@ -54,10 +64,14 @@ const printImportStatement = (
 ): string => {
   const parts: string[] = [];
   const defaultSpecifier = specifiers.find(isImportDefaultSpecifier);
+  const namespaceSpecifier = specifiers.find(isImportNamespaceSpecifier);
   const namedSpecifiers = specifiers.filter(isImportSpecifier);
 
   if (defaultSpecifier) {
     parts.push(printSpecifier(defaultSpecifier, isTypeOnlyImport));
+  }
+  if (namespaceSpecifier) {
+    parts.push(`* as ${namespaceSpecifier.local.name}`);
   }
   if (namedSpecifiers.length > 0) {
     parts.push(`{ ${namedSpecifiers.map((s) => printSpecifier(s, isTypeOnlyImport)).join(', ')} }`);
@@ -106,16 +120,16 @@ const rule: Rule = {
           }
         }
 
+        const isTypeOnlyImport = node.importKind === 'type';
+        const originalSource = node.source.value;
+
         const targets: NamespaceTarget[] = [
-          ...defaultSpecifiers,
+          ...(DEFAULT_NAMESPACE_SOURCES.has(originalSource) ? defaultSpecifiers : []),
           ...namedSpecifiers.filter((s) => NAMESPACE_TARGET_NAMES.has(getImportedName(s))),
         ];
         if (targets.length === 0) {
           return;
         }
-
-        const isTypeOnlyImport = node.importKind === 'type';
-        const originalSource = node.source.value;
 
         for (const target of targets) {
           const importedName =
@@ -124,7 +138,8 @@ const rule: Rule = {
             importedName === undefined
               ? originalSource
               : resolveNamespaceSource(importedName, originalSource);
-          const isSubmoduleImport = importSource !== originalSource;
+          const isTypeOnlyTarget =
+            isTypeOnlyImport || (target.type === 'ImportSpecifier' && target.importKind === 'type');
 
           context.report({
             node: target,
@@ -133,21 +148,12 @@ const rule: Rule = {
               const namespaceImport = printNamespaceImport(
                 target.local.name,
                 importSource,
-                isTypeOnlyImport,
+                isTypeOnlyTarget,
               );
 
               const remainingSpecifiers = node.specifiers.filter((s) => s !== target);
 
-              // Either nothing else is imported from this source, or everything left
-              // over also targets this same submodule namespace (and gets its own fix).
-              const canReplaceWhole =
-                remainingSpecifiers.length === 0 ||
-                (isSubmoduleImport &&
-                  remainingSpecifiers.every(
-                    (s) => isImportSpecifier(s) && getImportedName(s) === importedName,
-                  ));
-
-              if (canReplaceWhole) {
+              if (remainingSpecifiers.length === 0) {
                 return fixer.replaceText(node, namespaceImport);
               }
 

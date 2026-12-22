@@ -1,6 +1,6 @@
 # Enforce namespace imports for zod (prefer-zod-namespace)
 
-This rule enforces using namespace imports for zod instead of named imports or default imports. Using namespace imports results in better tree-shaking and reduced bundle sizes. All default imports from 'zod' are converted to namespace imports regardless of the import name.
+This rule enforces using namespace imports for zod instead of named imports or default imports. Using namespace imports results in better tree-shaking and reduced bundle sizes. Default imports from `zod`, `zod/mini`, `zod/v3`, `zod/v4`, `zod/v4-mini` and `zod/v4/mini` are converted to namespace imports regardless of the import name. Default imports from other subpaths, such as `zod/v4/locales/*`, are not reported.
 
 ## Rule Details
 
@@ -37,7 +37,8 @@ import { ZodError, z } from "zod";
 // Type-only imports with multiple exports
 import type { ZodError, z } from "zod";
 
-// Importing core from zod/v4
+// Importing core
+import { core } from "zod";
 import { core } from "zod/v4";
 ```
 
@@ -58,6 +59,9 @@ import type { ZodError } from "zod";
 
 // Importing core as namespace from proper path
 import * as core from "zod/v4/core";
+
+// Default imports from subpaths with their own default export
+import en from "zod/v4/locales/en.js";
 ```
 
 ## Options
