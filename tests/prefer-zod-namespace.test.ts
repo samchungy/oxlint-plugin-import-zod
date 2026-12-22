@@ -35,6 +35,10 @@ ruleTester.run('prefer-zod-namespace-import', rule, {
     // Other type imports from zod that don't include 'z' are valid
     "import type { toJSONSchema } from 'zod';",
 
+    // Default imports from non-namespace subpaths are valid
+    "import en from 'zod/v4/locales/en.js';",
+    "import en from 'zod/v4/locales/en';",
+
     // Imports from other modules are valid
     "import { z } from 'not-zod';",
   ],
@@ -134,6 +138,55 @@ ruleTester.run('prefer-zod-namespace-import', rule, {
       code: "import { toJSONSchema, core } from 'zod/v4';",
       output: "import * as core from 'zod/v4/core';\nimport { toJSONSchema } from 'zod/v4';",
       errors: [{ messageId: 'preferNamespaceImport' }],
+    },
+    // core from other entry points that export it
+    {
+      code: "import { core } from 'zod';",
+      output: "import * as core from 'zod/v4/core';",
+      errors: [{ messageId: 'preferNamespaceImport' }],
+    },
+    {
+      code: "import { core } from 'zod/mini';",
+      output: "import * as core from 'zod/v4/core';",
+      errors: [{ messageId: 'preferNamespaceImport' }],
+    },
+    {
+      code: "import { core } from 'zod/v4-mini';",
+      output: "import * as core from 'zod/v4/core';",
+      errors: [{ messageId: 'preferNamespaceImport' }],
+    },
+    {
+      code: "import { core } from 'zod/v4/mini';",
+      output: "import * as core from 'zod/v4/core';",
+      errors: [{ messageId: 'preferNamespaceImport' }],
+    },
+    // Default and namespace specifiers together
+    {
+      code: "import zod, * as z2 from 'zod';",
+      output: "import * as zod from 'zod';\nimport * as z2 from 'zod';",
+      errors: [{ messageId: 'preferNamespaceImport' }],
+    },
+    // Inline type modifier on the target
+    {
+      code: "import { type z } from 'zod';",
+      output: "import type * as z from 'zod';",
+      errors: [{ messageId: 'preferNamespaceImport' }],
+    },
+    {
+      code: "import { type z, ZodError } from 'zod';",
+      output: "import type * as z from 'zod';\nimport { ZodError } from 'zod';",
+      errors: [{ messageId: 'preferNamespaceImport' }],
+    },
+    {
+      code: "import { type core } from 'zod';",
+      output: "import type * as core from 'zod/v4/core';",
+      errors: [{ messageId: 'preferNamespaceImport' }],
+    },
+    // Multiple core bindings must all be preserved
+    {
+      code: "import { core, core as zodCore } from 'zod';",
+      output: "import * as core from 'zod/v4/core';\nimport { core as zodCore } from 'zod';",
+      errors: [{ messageId: 'preferNamespaceImport' }, { messageId: 'preferNamespaceImport' }],
     },
     // Type-only import case
     {

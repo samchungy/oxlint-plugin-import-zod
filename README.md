@@ -85,7 +85,8 @@ import type { ZodError, z } from "zod";
 // Importing z with type modifiers
 import { type ZodError, z } from "zod";
 
-// Importing submodules from zod/v4
+// Importing submodules
+import { core } from "zod";
 import { core } from "zod/v4";
 ```
 
@@ -117,6 +118,9 @@ import type { ZodError } from "zod";
 
 // Importing submodule as namespace with proper path
 import * as core from "zod/v4/core";
+
+// Default imports from subpaths with their own default export
+import en from "zod/v4/locales/en.js";
 ```
 
 #### Auto-fix
@@ -128,7 +132,13 @@ This rule is automatically fixable. When using `--fix`, Oxlint will:
 - Convert `import zod from 'zod';` to `import * as zod from 'zod';`
 - Convert `import type z from 'zod';` to `import type * as z from 'zod';`
 - Convert `import type { z } from 'zod';` to `import type * as z from 'zod';`
-- Convert `import { core } from 'zod/v4';` to `import * as core from 'zod/v4/core';`
+- Convert `import { core } from 'zod';` (or `'zod/v4'`, `'zod/mini'`, `'zod/v4-mini'`, `'zod/v4/mini'`) to `import * as core from 'zod/v4/core';`
+- Convert `import { type z } from 'zod';` to `import type * as z from 'zod';`
+- Split default and namespace imports like `import zod, * as z from 'zod';` into:
+  ```js
+  import * as zod from 'zod';
+  import * as z from 'zod';
+  ```
 - Split mixed imports like `import { ZodError, z } from 'zod';` into:
   ```js
   import * as z from 'zod';
